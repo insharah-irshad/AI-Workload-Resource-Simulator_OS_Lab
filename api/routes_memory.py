@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 
 from api.schemas import CompactRequest, MemoryRequest, PagingRequest
 from core import memory_manager
+from core.cgroup_demo import run_cgroup_demo
 from core.models import Process
 
 router = APIRouter(prefix="/api", tags=["memory"])
@@ -38,4 +39,10 @@ def simulate_paging(req: PagingRequest) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
-# TODO (Insharah): POST /api/demo/cgroup (after core/cgroup_demo.py is written)
+@router.post("/demo/cgroup")
+def demo_cgroup(limit_mb: int = 300) -> dict:
+    """Demonstrate a real memory limit using Linux cgroups."""
+    try:
+        return run_cgroup_demo(limit_mb)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))

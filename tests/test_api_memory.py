@@ -68,3 +68,13 @@ def test_paging_endpoint_rejects_bad_input():
     assert client.post("/api/simulate/paging", json={**ok, "algorithm": "clock"}).status_code == 422
     assert client.post("/api/simulate/paging", json={**ok, "frames": 0}).status_code == 422
     assert client.post("/api/simulate/paging", json={**ok, "reference_string": []}).status_code == 422
+
+def test_cgroup_endpoint_rejects_low_memory_limit():
+    r = client.post("/api/demo/cgroup?limit_mb=50")
+    assert r.status_code == 422
+
+
+def test_cgroup_endpoint_rejects_high_memory_limit():
+    r = client.post("/api/demo/cgroup?limit_mb=500")
+    assert r.status_code == 422
+
