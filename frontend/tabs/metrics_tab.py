@@ -1,33 +1,44 @@
-"""Metrics tab. Owner: Aiman."""
+"""Metrics tab: performance numbers of the last simulation."""
 import pandas as pd
-import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
-from frontend.colors import WORKLOAD_COLORS
+from frontend.colors import FALLBACK_COLOR, WORKLOAD_COLORS
 
 
-
-def render(result: dict | None) -> None:
-    if not result:
-        st.info("Choose settings in the sidebar and press Run")
+def render() -> None:
+    run = st.session_state.get("run")
+    st.subheader("Performance metrics")
+    if run is None:
+        st.info("Run a simulation first.")
         return
-    m = result["metrics"]
-    cards = st.columns(4)
-    cards[0].metric("Average waiting", m["avg_waiting"])
-    cards[1].metric("Average turnaround", m["avg_turnaround"])
-    cards[2].metric("CPU utilization", f'{m["cpu_utilization_pct"]}%')
-    cards[3].metric("Throughput", m["throughput"])
 
-    if m["per_process"]:
-        jobs = pd.DataFrame(result["processes"])[["pid", "name", "workload_type"]]
-        table = jobs.merge(pd.DataFrame(m["per_process"]), on="pid")
-        st.dataframe(table, hide_index=True)
-        by_type = table.groupby("workload_type", as_index=False)["waiting"].mean()
-        st.plotly_chart(px.bar(by_type, x="workload_type", y="waiting",
-                               color="workload_type", color_discrete_map=WORKLOAD_COLORS,
-                               title="Average waiting time per workload type"))
+    m = run["result"]["metrics"]
+    top = st.columns(4)
+    top[0].metric("Average waiting time", f"{m['avg_waiting']:.2f}")
+    top[1].metric("Average turnaround time", f"{m['avg_turnaround']:.2f}")
+    top[2].metric("Average response time", f"{m['avg_response']:.2f}")
+    top[3].metric("CPU utilization", f"{m['cpu_utilization_pct']:.1f}%")
+    bottom = st.columns(3)
+    bottom[0].metric("Throughput (jobs per time unit)", f"{m['throughput']:.4f}")
+    bottom[1].metric("Makespan", m["makespan"])
+    bottom[2].metric("Context switches", m["context_switches"])
 
-    if result.get("waiting_for_memory"):
-        st.caption(f'Waited for memory (pid): {result["waiting_for_memory"]}')
-    if result.get("rejected"):
-        st.caption(f'Rejected (pid): {result["rejected"]}')
+    procs = pd.DataFrame(run["processes"])[["pid", "name", "workload_type"]]
+    per = pd.DataFrame(m["per_process"]).merge(procs, on="pid")
+
+    st.markdown("**Average waiting time per workload type** (who suffers most?)")
+    avg = per.groupby("workload_type")["waiting"].mean().round(2)
+    fig = go.Figure(go.Bar(
+        x=list(avg.index), y=list(avg.values),
+        marker_color=[WORKLOAD_COLORS.get(t, FALLBACK_COLOR) for t in avg.index],
+        text=[f"{v:.1f}" for v in avg.values], textposition="outside"))
+    fig.update_layout(height=320, yaxis_title="Waiting time", margin=dict(l=0, r=0, t=10, b=0))
+    st.plotly_chart(fig, key="wait_by_type", width="stretch")
+
+    st.markdown("**Per-job results**")
+    table = per[["pid", "name", "workload_type", "completion", "turnaround", "waiting", "response"]]
+    table = table.rename(columns={
+        "pid": "PID", "name": "Job", "workload_type": "Type", "completion": "Completion",
+        "turnaround": "Turnaround", "waiting": "Waiting", "response": "Response"})
+    st.dataframe(table, hide_index=True, width="stretch")
